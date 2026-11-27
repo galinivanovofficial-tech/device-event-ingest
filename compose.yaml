@@ -1,0 +1,14 @@
+services:
+  api:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      DEVICE_TOKEN: ${DEVICE_TOKEN:-dev-shared-token}
+      OFFLINE_AFTER_SECONDS: ${OFFLINE_AFTER_SECONDS:-300}
+    volumes:
+      - events-data:/data
+    restart: unless-stopped
+
+volumes:
+  events-data:
