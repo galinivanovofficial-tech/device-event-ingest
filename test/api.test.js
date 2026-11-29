@@ -55,6 +55,18 @@ describe('validation returns 400 with a message', () => {
     await post(event({ type: 'sensor_opened', payload: { sensor_id: 99 } }));
     assert.equal((await getDevice()).status, 404);
   });
+
+  test('a body over 16 KB is 413', async () => {
+    const res = await post(event({ payload: { battery_pct: 87, rssi_dbm: -71, note: 'x'.repeat(17 * 1024) } }));
+    assert.equal(res.status, 413);
+    assert.deepEqual(res.body, { error: true, message: 'body must be at most 16 KB' });
+  });
+
+  test('unknown payload fields are dropped, not stored', async () => {
+    const res = await post(event({ payload: { battery_pct: 87, rssi_dbm: -71, firmware: '2.1' } }));
+    assert.equal(res.status, 201);
+    assert.deepEqual(res.body.payload, { battery_pct: 87, rssi_dbm: -71 });
+  });
 });
 
 describe('not found', () => {
