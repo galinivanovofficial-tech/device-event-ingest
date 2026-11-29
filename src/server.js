@@ -13,7 +13,7 @@ const service = createService({ db, clock: systemClock, offlineAfterMs: config.o
 const server = http.createServer(createApp({ service, deviceToken: config.deviceToken, version: config.version }));
 
 server.listen(config.port, () => {
-console.log(`device-event-ingest ${config.version} listening on port ${config.port}`);
+  console.log(`device-event-ingest ${config.version} listening on port ${config.port}`);
 });
 
 function shutdown(signal) {

@@ -14,5 +14,9 @@ USER node
 
 ENV PORT=3000 DB_PATH=/data/events.db
 EXPOSE 3000
+# CI passes the commit SHA; GET /health reports it, so you can see which build is running.
+ARG GIT_SHA=dev
+ENV APP_VERSION=$GIT_SHA
+CMD ["node", "--disable-warning=ExperimentalWarning", "src/server.js"]
 
 CMD ["node", "--disable-warning=ExperimentalWarning", "src/server.js"]

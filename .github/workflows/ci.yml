@@ -27,12 +27,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build image
-        run: docker build -t device-event-ingest:${{ github.sha }} .
+        run: docker build --build-arg GIT_SHA=${{ github.sha }} -t device-event-ingest:${{ github.sha }} .
       - name: Smoke test the image
         run: |
           docker run -d --name api -p 3000:3000 -e DEVICE_TOKEN=ci-token device-event-ingest:${{ github.sha }}
           for i in $(seq 1 20); do
-            if curl -sf -H "X-Device-Token: ci-token" http://localhost:3000/devices; then exit 0; fi
+            if curl -sf http://localhost:3000/health | grep -q "${{ github.sha }}"; then exit 0; fi
             sleep 0.5
           done
           docker logs api
