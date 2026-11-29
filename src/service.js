@@ -128,8 +128,8 @@ export function createService({ db, clock, offlineAfterMs }) {
       last_seen_at: toIso(r.last_seen_at),
     }));
   }
-  
- // Cheapest query that proves the database answers; used by GET /health.
+
+  // Cheapest query that proves the database answers; used by GET /health.
   function ping() {
     selectOne.get();
   }
