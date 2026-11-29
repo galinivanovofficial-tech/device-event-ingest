@@ -10,10 +10,10 @@ import { createApp } from './app.js';
 const config = loadConfig();
 const db = openDb(config.dbPath);
 const service = createService({ db, clock: systemClock, offlineAfterMs: config.offlineAfterMs });
-const server = http.createServer(createApp({ service, deviceToken: config.deviceToken }));
+const server = http.createServer(createApp({ service, deviceToken: config.deviceToken, version: config.version }));
 
 server.listen(config.port, () => {
-  console.log(`device-event-ingest listening on port ${config.port}`);
+console.log(`device-event-ingest ${config.version} listening on port ${config.port}`);
 });
 
 function shutdown(signal) {

@@ -2,6 +2,7 @@
 // No business rules here; those live in service.js.
 import crypto from 'node:crypto';
 import { ValidationError, validateDeviceId, validateEvent, validateStatus } from './validate.js';
+import { createMetrics } from './metrics.js';
 
 const MAX_BODY_BYTES = 16 * 1024;
 
@@ -38,32 +39,67 @@ async function readJson(req) {
   }
 }
 
-export function createApp({ service, deviceToken }) {
+// A route is the URL pattern, not the raw path, so metric labels stay few
+// (one per endpoint, not one per device).
+function matchRoute(method, parts) {
+  if (method === 'POST' && parts.length === 3 && parts[0] === 'devices' && parts[2] === 'events') {
+    return 'POST /devices/:id/events';
+  }
+  if (method === 'GET' && parts.length === 2 && parts[0] === 'devices') return 'GET /devices/:id';
+  if (method === 'GET' && parts.length === 1 && parts[0] === 'devices') return 'GET /devices';
+  if (method === 'GET' && parts.length === 1 && parts[0] === 'health') return 'GET /health';
+  if (method === 'GET' && parts.length === 1 && parts[0] === 'metrics') return 'GET /metrics';
+  return 'unmatched';
+}
+
+export function createApp({ service, deviceToken, metrics = createMetrics(), version = 'dev' }) {
   return async function handle(req, res) {
+    const started = process.hrtime.bigint();
+    let route = 'unmatched';
+    res.on('finish', () => {
+      const seconds = Number(process.hrtime.bigint() - started) / 1e9;
+      metrics.observeRequest({ route, status: res.statusCode, seconds });
+    });
+
     try {
+      const url = new URL(req.url, 'http://localhost');
+      const parts = url.pathname.split('/').filter(Boolean);
+      route = matchRoute(req.method, parts);
+
+      // For load balancers, uptime checks and scrapers: no token, no device data.
+      if (route === 'GET /health') {
+        try {
+          service.ping();
+        } catch (err) {
+          console.error(err);
+          return sendJson(res, 503, { status: 'error', version });
+        }
+        return sendJson(res, 200, { status: 'ok', version });
+      }
+      if (route === 'GET /metrics') {
+        res.writeHead(200, { 'Content-Type': 'text/plain; version=0.0.4' });
+        return res.end(metrics.render());
+      }
+
       if (!tokenMatches(req.headers['x-device-token'], deviceToken)) {
         throw new HttpError(401, 'missing or wrong X-Device-Token');
       }
-      const url = new URL(req.url, 'http://localhost');
-      const parts = url.pathname.split('/').filter(Boolean);
 
-      // POST /devices/{id}/events
-      if (req.method === 'POST' && parts.length === 3 && parts[0] === 'devices' && parts[2] === 'events') {
+      if (route === 'POST /devices/:id/events') {
         const deviceId = validateDeviceId(parts[1]);
         const event = validateEvent(await readJson(req));
         const result = service.ingest(deviceId, event);
+        metrics.observeEvent(event.type, result.created);
         return sendJson(res, result.created ? 201 : 200, result.event);
       }
 
-      // GET /devices/{id}
-      if (req.method === 'GET' && parts.length === 2 && parts[0] === 'devices') {
+      if (route === 'GET /devices/:id') {
         const device = service.getDevice(validateDeviceId(parts[1]));
         if (!device) throw new HttpError(404, 'device not found');
         return sendJson(res, 200, device);
       }
 
-      // GET /devices?status=online|offline
-      if (req.method === 'GET' && parts.length === 1 && parts[0] === 'devices') {
+      if (route === 'GET /devices') {
         const status = validateStatus(url.searchParams.get('status'));
         return sendJson(res, 200, { devices: service.listDevices(status) });
       }

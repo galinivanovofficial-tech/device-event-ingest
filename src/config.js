@@ -17,5 +17,6 @@ export function loadConfig(env = process.env) {
     offlineAfterMs: offlineAfterSec * 1000,
     port: Number(env.PORT ?? 3000),
     dbPath: env.DB_PATH ?? 'data/events.db',
+    version: env.APP_VERSION ?? 'dev',
   };
 }

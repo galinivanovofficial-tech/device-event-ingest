@@ -13,7 +13,7 @@ export async function startTestServer({ now = '2026-09-29T14:00:00Z', offlineAft
   const db = openDb(':memory:');
   const clock = createFakeClock(now);
   const service = createService({ db, clock, offlineAfterMs });
-  const server = http.createServer(createApp({ service, deviceToken: TOKEN }));
+  const server = http.createServer(createApp({ service, deviceToken: TOKEN, version: 'test-version' }));
   server.listen(0);
   await once(server, 'listening');
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -32,10 +32,16 @@ export async function startTestServer({ now = '2026-09-29T14:00:00Z', offlineAft
   async function close() {
     server.close();
     await once(server, 'close');
-    db.close();
+    if (db.isOpen) db.close(); // a test may close it on purpose
   }
 
-  return { clock, db, request, close };
+  // Plain-text GET, for /metrics.
+  async function getText(path) {
+    const res = await fetch(base + path);
+    return { status: res.status, type: res.headers.get('content-type'), text: await res.text() };
+  }
+
+  return { clock, db, request, getText, close };
 }
 
 // A valid event; override any field per test.
