@@ -17,7 +17,7 @@ Locally (Node 24+):
 ```bash
 npm ci
 DEVICE_TOKEN=dev-shared-token npm start        # http://localhost:3000
-npm test                                       # 28 tests, under a second
+npm test                                       # 30 tests, under a second
 npm run lint
 ```
 
@@ -127,6 +127,9 @@ Things the spec left open, and what I chose:
 7. `event_id` must be a UUID. Device IDs are 1 to 64 letters, digits, `-` or `_`, starting
    with a letter or digit.
 8. A wrong method on a known path is a 404, not a 405.
+9. `GET /health` and `GET /metrics` don't need the token, unlike every other request.
+   Uptime checks and metric scrapers don't have it, and neither endpoint returns device
+   data. In production I'd serve `/metrics` on a separate port that isn't public.
 
 ## Extensions
 

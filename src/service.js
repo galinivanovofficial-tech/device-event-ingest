@@ -35,6 +35,7 @@ export function createService({ db, clock, offlineAfterMs }) {
   const listOnline = db.prepare(`
     SELECT device_id, last_seen_at FROM devices WHERE last_seen_at >= ? ORDER BY device_id
   `);
+  const selectOne = db.prepare('SELECT 1');
 
   function applyToState(deviceId, { type, payload }) {
     switch (type) {
@@ -127,10 +128,10 @@ export function createService({ db, clock, offlineAfterMs }) {
       last_seen_at: toIso(r.last_seen_at),
     }));
   }
-  
+
   // Cheapest query that proves the database answers; used by GET /health.
   function ping() {
-    db.prepare('SELECT 1').get();
+    selectOne.get();
   }
 
   return { ingest, getDevice, listDevices, ping };
