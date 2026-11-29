@@ -128,5 +128,10 @@ export function createService({ db, clock, offlineAfterMs }) {
     }));
   }
   
-    return { ingest, getDevice, listDevices };
+  // Cheapest query that proves the database answers; used by GET /health.
+  function ping() {
+    db.prepare('SELECT 1').get();
+  }
+
+  return { ingest, getDevice, listDevices, ping };
 }

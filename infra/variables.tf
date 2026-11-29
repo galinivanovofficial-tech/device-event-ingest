@@ -31,3 +31,9 @@ variable "offline_after_seconds" {
   type        = number
   default     = 300
 }
+
+variable "alert_email" {
+  description = "Email that gets the downtime alert; empty means the alert has no channel"
+  type        = string
+  default     = ""
+}
