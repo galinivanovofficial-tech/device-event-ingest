@@ -1,0 +1,25 @@
+#!/bin/bash
+# Runs on every boot: mounts the data disk, installs Docker once, then (re)starts the container.
+set -euo pipefail
+
+DISK=/dev/disk/by-id/google-data
+MNT=/mnt/data
+
+# Format the data disk only the first time; later boots keep the SQLite file.
+blkid "$DISK" >/dev/null 2>&1 || mkfs.ext4 -F "$DISK"
+mkdir -p "$MNT"
+mountpoint -q "$MNT" || mount -o discard,defaults "$DISK" "$MNT"
+chown 1000:1000 "$MNT"
+
+command -v docker >/dev/null || { apt-get update && apt-get install -y docker.io; }
+
+gcloud auth configure-docker ${registry_host} --quiet
+TOKEN=$(gcloud secrets versions access latest --secret=${secret_id})
+
+docker rm -f api >/dev/null 2>&1 || true
+docker run -d --name api --restart unless-stopped \
+  -p 80:3000 \
+  -v "$MNT":/data \
+  -e DEVICE_TOKEN="$TOKEN" \
+  -e OFFLINE_AFTER_SECONDS=${offline_after_seconds} \
+  ${image}
