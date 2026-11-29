@@ -7,7 +7,7 @@ locals {
 }
 
 resource "google_project_service" "apis" {
-  for_each           = toset(["compute.googleapis.com", "artifactregistry.googleapis.com", "secretmanager.googleapis.com"])
+  for_each           = toset(["compute.googleapis.com", "artifactregistry.googleapis.com", "secretmanager.googleapis.com", "monitoring.googleapis.com"])
   service            = each.value
   disable_on_destroy = false
 }
@@ -124,4 +124,60 @@ resource "google_compute_instance" "api" {
     google_secret_manager_secret_iam_member.vm_reads_token,
     google_artifact_registry_repository_iam_member.vm_pulls_images,
   ]
+}
+# Alarm: Google probes GET /health from several regions every minute.
+# If more than one region fails for 2 minutes, the policy fires and emails on-call.
+resource "google_monitoring_uptime_check_config" "health" {
+  display_name = "${local.name} /health"
+  period       = "60s"
+  timeout      = "10s"
+  http_check {
+    path = "/health"
+    port = 80
+  }
+  monitored_resource {
+    type = "uptime_url"
+    labels = {
+      project_id = var.project_id
+      host       = google_compute_address.api.address
+    }
+  }
+  depends_on = [google_project_service.apis]
+}
+
+resource "google_monitoring_notification_channel" "email" {
+  count        = var.alert_email == "" ? 0 : 1
+  display_name = "${local.name} on-call"
+  type         = "email"
+  labels = {
+    email_address = var.alert_email
+  }
+}
+
+resource "google_monitoring_alert_policy" "down" {
+  display_name = "${local.name} is down"
+  combiner     = "OR"
+  conditions {
+    display_name = "/health failing from more than one region"
+    condition_threshold {
+      filter          = "metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND resource.type=\"uptime_url\" AND metric.label.check_id=\"${google_monitoring_uptime_check_config.health.uptime_check_id}\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = 1
+      duration        = "120s"
+      aggregations {
+        alignment_period     = "60s"
+        per_series_aligner   = "ALIGN_NEXT_OLDER"
+        cross_series_reducer = "REDUCE_COUNT_FALSE"
+        group_by_fields      = ["resource.label.*"]
+      }
+      trigger {
+        count = 1
+      }
+    }
+  }
+  notification_channels = google_monitoring_notification_channel.email[*].id
+  documentation {
+    content   = "Runbook: docs/RUNBOOK.md in the device-event-ingest repository."
+    mime_type = "text/markdown"
+  }
 }

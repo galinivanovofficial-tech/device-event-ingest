@@ -18,5 +18,3 @@ EXPOSE 3000
 ARG GIT_SHA=dev
 ENV APP_VERSION=$GIT_SHA
 CMD ["node", "--disable-warning=ExperimentalWarning", "src/server.js"]
-
-CMD ["node", "--disable-warning=ExperimentalWarning", "src/server.js"]
