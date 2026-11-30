@@ -250,18 +250,31 @@ The alarm is black-box: it checks what a device experiences from outside (DNS, f
 VM, container, app and database). The metrics are white-box: they explain *why*, but if
 the VM is down there's nothing to scrape. You need both.
 
-## Where I used AI
+## Where the ideas come from, and where I used AI
 
-AI tools were allowed, and I used them. Most of the patterns here come from my own
-projects: shared-token auth with a constant-time compare, idempotent ingest keyed by
-the sender's event ID, upserted device state, and GCP with Terraform and keyless CI
-through Workload Identity Federation.
+Several design choices come from my background in nuclear physics:
 
-I used Claude as a pair programmer to apply them to this spec: talking through the
+- **Dedupe is the Pauli exclusion principle.** No two electrons in an atom can share the
+  same set of quantum numbers; no two events can share the same `(device_id, event_id)`.
+  The composite primary key enforces it, so a resent event has nowhere to go.
+- **Status works like radioactive decay.** You don't store how much of a sample is left;
+  you calculate it from where it started and how much time has passed. Online and offline
+  are calculated the same way, from `last_seen_at` and the clock, so nothing has to run
+  in the background to change them.
+- **Latency is a spectrum.** A multichannel analyzer sorts detector pulses into energy
+  channels; the latency histogram sorts requests into time buckets, and p95 is read from
+  the cumulative counts.
+- **One reference clock.** Detectors in a coincidence measurement are timed against one
+  shared clock, not each against its own. `last_seen_at` uses the server's clock for the
+  same reason: device clocks drift.
+
+Other patterns come from my own projects: shared-token auth with a constant-time compare,
+idempotent ingest keyed by the sender's event ID, upserted device state, and GCP with
+Terraform and keyless CI through Workload Identity Federation.
+
+I used Claude as a pair programmer to apply all of this to the spec: talking through the
 design, drafting parts of the code, and reviewing my changes. I wrote and ran every
-change myself, checked each step with tests and lint, and decided what went in. For
-example, I rejected an autocomplete that made the metrics object module-global,
-because it would share counters between tests.
+change myself, checked each step with tests and lint, and decided what went in.
 
 ## Unfinished, and what I'd do next
 
