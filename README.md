@@ -17,7 +17,7 @@ Locally (Node 24+):
 ```bash
 npm ci
 DEVICE_TOKEN=dev-shared-token npm start        # http://localhost:3000
-npm test                                       # 30 tests, under a second
+npm test                                       # 37 tests, a few seconds
 npm run lint
 ```
 
@@ -130,6 +130,12 @@ Things the spec left open, and what I chose:
 9. `GET /health` and `GET /metrics` don't need the token, unlike every other request.
    Uptime checks and metric scrapers don't have it, and neither endpoint returns device
    data. In production I'd serve `/metrics` on a separate port that isn't public.
+10. Events change device state in the order they arrive, because the spec says each
+    device's events arrive in the order they occurred. Without that guarantee, I'd keep the
+    latest `occurred_at` for each piece of state (arm state, each sensor) and let older
+    events into the history without changing state.
+11. A duplicate doesn't refresh `last_seen_at`, as the spec's worked example requires. A
+    panel that only resends old events goes offline, since it isn't reporting anything new.
 
 ## Extensions
 
@@ -148,7 +154,10 @@ Identity Federation lets CI authenticate without stored keys.
 **Data store: SQLite on a separate persistent disk.** SQLite needs one process with a
 local, persistent filesystem. Cloud Run would be simpler to operate, but it's stateless and
 scales out, so each instance would get its own database. A separate disk survives the VM
-being replaced; the startup script formats it only on first boot.
+being replaced. The startup script formats it only when `blkid` reports it blank; a disk
+it can't find or read, or any other `blkid` error, stops the script instead, because a
+wrong guess there would delete the database. `infra/prepare-disk.sh` holds that logic, and
+`test/prepare-disk.test.js` runs it against fake system commands.
 
 What `infra/` creates:
 
@@ -256,8 +265,13 @@ because it would share counters between tests.
 
 ## Unfinished, and what I'd do next
 
-- **HTTPS.** The VM serves plain HTTP on port 80, so the token travels unencrypted. Next:
-  an HTTPS load balancer with a Google-managed certificate in front.
+- **HTTPS and per-device credentials.** The VM serves plain HTTP on port 80, so the token
+  travels unencrypted. Next: an HTTPS load balancer with a Google-managed certificate in
+  front. Before real panels connect, I'd replace the shared token with one credential per
+  device, bound to its `device_id`, so one panel can be revoked without touching the fleet.
+- **Write failures.** `/health` runs `SELECT 1`, so it stays green when the disk is full
+  and inserts fail. The 5xx rate on the ingest route catches that, once metrics are
+  collected.
 - **Metrics collection.** `/metrics` is exposed, but nothing scrapes it in the cloud yet.
   Next: the Ops Agent's Prometheus receiver, or Google Managed Prometheus, plus alerts on
   5xx rate and p95 ingest latency.
@@ -284,3 +298,6 @@ because it would share counters between tests.
   `?status=offline`, cache it for a few seconds.
 - **Per-device protection:** rate limits per device, so one misbehaving panel can't starve
   the others.
+- **Paging and retention:** `GET /devices` returns every device; at this size it needs a
+  cursor. Old events need a retention period that is longer than any device can replay,
+  or a late retry would look like a new event.
