@@ -118,6 +118,7 @@ resource "google_compute_instance" "api" {
     image                 = local.image
     secret_id             = google_secret_manager_secret.device_token.secret_id
     offline_after_seconds = var.offline_after_seconds
+    prepare_disk          = file("${path.module}/prepare-disk.sh")
   })
 
   depends_on = [
